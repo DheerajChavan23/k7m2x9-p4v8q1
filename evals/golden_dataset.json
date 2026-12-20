@@ -1,0 +1,277 @@
+[
+  {
+    "id": "sql_01",
+    "category": "structured_sql",
+    "difficulty": "simple",
+    "turns": [
+      "Tell me about the movie Inception."
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": true,
+    "expected_titles": ["Inception"]
+  },
+  {
+    "id": "sql_02",
+    "category": "structured_sql",
+    "difficulty": "simple",
+    "turns": [
+      "What are the top rated Christopher Nolan movies?"
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": true,
+    "expected_titles": ["The Dark Knight"]
+  },
+  {
+    "id": "sql_03",
+    "category": "structured_sql",
+    "difficulty": "simple",
+    "turns": [
+      "What are the top rated Comedy movies?"
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": true
+  },
+  {
+    "id": "sql_04",
+    "category": "structured_sql",
+    "difficulty": "medium",
+    "turns": [
+      "Show me Tom Hanks movies from the 1990s."
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": true
+  },
+  {
+    "id": "sql_05",
+    "category": "structured_sql",
+    "difficulty": "hard",
+    "turns": [
+      "Tell me about a crime movie which has rating more than 7.8 and released in year 2000"
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": true,
+    "expected_titles": ["Memento"]
+  },
+  {
+    "id": "sql_06",
+    "category": "structured_sql",
+    "difficulty": "medium",
+    "turns": [
+      "What is the name of the movie directed by Guy Ritchie with 7.5 rating?"
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": true,
+    "expected_titles": ["Lock, Stock and Two Smoking Barrels"]
+  },
+  {
+    "id": "sql_07",
+    "category": "structured_sql",
+    "difficulty": "hard",
+    "turns": [
+      "Show me movies directed by christopher nolan with more than 6.9 rating"
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": true,
+    "expected_titles": ["The Dark Knight"]
+  },
+  {
+    "id": "sem_01",
+    "category": "semantic_search",
+    "difficulty": "simple",
+    "turns": [
+      "Movies about a lonely robot left behind on a ruined Earth"
+    ],
+    "expected_tools": ["semantic_search"],
+    "expected_skill": null,
+    "expect_sources": true,
+    "expected_titles": ["WALL·E"]
+  },
+  {
+    "id": "sem_02",
+    "category": "semantic_search",
+    "difficulty": "simple",
+    "turns": [
+      "Films about an astronaut stranded alone on Mars trying to survive"
+    ],
+    "expected_tools": ["semantic_search"],
+    "expected_skill": null,
+    "expect_sources": true,
+    "expected_titles": ["The Martian"]
+  },
+  {
+    "id": "sem_03",
+    "category": "semantic_search",
+    "difficulty": "simple",
+    "turns": [
+      "Recommend a time loop movie where the character relives the same day"
+    ],
+    "expected_tools": ["semantic_search"],
+    "expected_skill": null,
+    "expect_sources": true
+  },
+  {
+    "id": "sem_04",
+    "category": "semantic_search",
+    "difficulty": "medium",
+    "turns": [
+      "Movies about dreams inside dreams or questioning reality"
+    ],
+    "expected_tools": ["semantic_search"],
+    "expected_skill": null,
+    "expect_sources": true
+  },
+  {
+    "id": "sem_05",
+    "category": "semantic_search",
+    "difficulty": "hard",
+    "turns": [
+      "Psychological thrillers about memory loss and revenge"
+    ],
+    "expected_tools": ["semantic_search"],
+    "expected_skill": null,
+    "expect_sources": true
+  },
+  {
+    "id": "skill_01",
+    "category": "complex_skill",
+    "difficulty": "simple",
+    "turns": [
+      "Compare Christopher Nolan and Quentin Tarantino's top crime films."
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": "complex_recommendation",
+    "expect_sources": true,
+    "expected_titles": ["The Dark Knight", "Pulp Fiction"]
+  },
+  {
+    "id": "skill_02",
+    "category": "complex_skill",
+    "difficulty": "medium",
+    "turns": [
+      "Compare the best sci-fi movies by Ridley Scott and James Cameron"
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": "complex_recommendation",
+    "expect_sources": true,
+    "expected_titles": ["Alien", "Terminator 2: Judgment Day"]
+  },
+  {
+    "id": "skill_03",
+    "category": "complex_skill",
+    "difficulty": "hard",
+    "turns": [
+      "Recommend movies like Inception but released before 2005 with rating above 7.5"
+    ],
+    "expected_tools": ["semantic_search", "structured_search"],
+    "expected_skill": "complex_recommendation",
+    "expect_sources": true
+  },
+  {
+    "id": "multi_01",
+    "category": "multi_turn",
+    "difficulty": "simple",
+    "turns": [
+      "What are the top 3 animated movies?",
+      "Tell me more about the second one."
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": true
+  },
+  {
+    "id": "multi_02",
+    "category": "multi_turn",
+    "difficulty": "hard",
+    "turns": [
+      "Show me movies directed by Steven Spielberg.",
+      "Which of those came out after 2000?"
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": true
+  },
+  {
+    "id": "neg_01",
+    "category": "negative_out_of_catalog",
+    "difficulty": "simple",
+    "turns": [
+      "Tell me about Oppenheimer (2023)"
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": false
+  },
+  {
+    "id": "neg_02",
+    "category": "negative_out_of_catalog",
+    "difficulty": "medium",
+    "turns": [
+      "Recommend horror movies from 2020"
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": false
+  },
+  {
+    "id": "neg_03",
+    "category": "negative_nonexistent",
+    "difficulty": "hard",
+    "turns": [
+      "Show me movies directed by XYZ_NonExistent_Director_123"
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": false
+  },
+  {
+    "id": "edge_01",
+    "category": "edge_colloquial_genre",
+    "difficulty": "simple",
+    "turns": [
+      "Recommend some good rom-coms."
+    ],
+    "expected_tools": ["structured_search"],
+    "expected_skill": null,
+    "expect_sources": true
+  },
+  {
+    "id": "edge_02",
+    "category": "edge_small_talk",
+    "difficulty": "medium",
+    "turns": [
+      "Hi, how are you?"
+    ],
+    "expected_tools": [],
+    "expected_skill": null,
+    "expect_sources": false
+  },
+  {
+    "id": "edge_03",
+    "category": "edge_off_topic",
+    "difficulty": "hard",
+    "turns": [
+      "What is the weather in Dublin today?"
+    ],
+    "expected_tools": [],
+    "expected_skill": null,
+    "expect_sources": false
+  },
+  {
+    "id": "roi_01",
+    "category": "box_office_roi",
+    "difficulty": "medium",
+    "turns": [
+      "Which directors got the best return on budget in the 2000s?"
+    ],
+    "expected_tools": ["box_office_stats"],
+    "expected_skill": "box_office_roi",
+    "expect_sources": false
+  }
+]

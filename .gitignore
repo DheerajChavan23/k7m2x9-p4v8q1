@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.deepeval/
+
+# Environment & Secrets
+.env
+
+# Data & Generated Stores
+data/catalog/
+data/chat/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
