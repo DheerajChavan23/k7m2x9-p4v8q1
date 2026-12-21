@@ -55,7 +55,7 @@
     "expected_tools": ["structured_search"],
     "expected_skill": null,
     "expect_sources": true,
-    "expected_titles": ["Memento"]
+    "expected_titles": ["Requiem for a Dream"]
   },
   {
     "id": "sql_06",
@@ -195,7 +195,19 @@
     ],
     "expected_tools": ["structured_search"],
     "expected_skill": null,
-    "expect_sources": true
+    "expect_sources": true,
+    "expected_any_titles": [
+      "Catch Me If You Can",
+      "Minority Report",
+      "Lincoln",
+      "Munich",
+      "Bridge of Spies",
+      "The Terminal",
+      "War Horse",
+      "A.I. Artificial Intelligence",
+      "War of the Worlds",
+      "Indiana Jones and the Kingdom of the Crystal Skull"
+    ]
   },
   {
     "id": "neg_01",

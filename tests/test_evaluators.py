@@ -41,3 +41,49 @@ def test_answer_accuracy_checks_expected_titles_in_sources_and_reply() -> None:
         sources,
         ["Snatch"],
     )
+
+
+def test_answer_accuracy_enforces_grounding_no_tool_routing_and_any_titles() -> None:
+    """Verify acc fails on ungrounded replies, unexpected tool calls, and mismatched any-titles."""
+    sources = [{"title": "Catch Me If You Can", "release_year": 2002, "vote_average": 7.7}]
+
+    # Ungrounded reply fails accuracy even when expected_titles is omitted or present
+    assert not evaluate_answer_accuracy(
+        "The movie is **Catch Me If You Can (2002)**.",
+        sources,
+        None,
+        grounding_ok=False,
+    )
+
+    # Unexpected tool invocation when expected_tools == [] fails accuracy
+    assert not evaluate_answer_accuracy(
+        "Hello! How can I help?",
+        [],
+        None,
+        grounding_ok=True,
+        expected_tools=[],
+        actual_tools=["structured_search"],
+    )
+    assert evaluate_answer_accuracy(
+        "Hello! How can I help?",
+        [],
+        None,
+        grounding_ok=True,
+        expected_tools=[],
+        actual_tools=[],
+    )
+
+    # expected_any_titles passes on any valid match and rejects unrelated titles like Gladiator
+    spielberg_post_2000 = ["Catch Me If You Can", "Minority Report", "Lincoln"]
+    assert evaluate_answer_accuracy(
+        "1. **Catch Me If You Can (2002)**",
+        sources,
+        None,
+        expected_any_titles=spielberg_post_2000,
+    )
+    assert not evaluate_answer_accuracy(
+        "1. **Gladiator (2000)**",
+        [{"title": "Gladiator", "release_year": 2000, "vote_average": 7.9}],
+        None,
+        expected_any_titles=spielberg_post_2000,
+    )

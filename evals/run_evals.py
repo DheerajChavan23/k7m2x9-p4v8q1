@@ -196,7 +196,13 @@ def run_evaluation(verbose: bool = False) -> None:
                         final_result.reply, final_result.sources, case["expect_sources"]
                     )
                     acc_ok = evaluate_answer_accuracy(
-                        final_result.reply, final_result.sources, case.get("expected_titles")
+                        final_result.reply,
+                        final_result.sources,
+                        case.get("expected_titles"),
+                        expected_any_titles=case.get("expected_any_titles"),
+                        grounding_ok=grounding_ok,
+                        expected_tools=case["expected_tools"],
+                        actual_tools=all_tool_invocations,
                     )
                     efficiency_ok = evaluate_tool_efficiency(
                         total_iterations, num_turns=len(turns)

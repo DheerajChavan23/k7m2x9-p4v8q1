@@ -145,12 +145,20 @@ def test_nullish_coercion_and_multi_director_search(db_manager) -> None:
 
 
 def test_exact_rating_max_rating_and_count_matches(db_manager) -> None:
-    """Verify exact rating, max_rating bounds, 'and' director splitting, and total count."""
+    """Verify exact rating (min==max), max_rating bounds, 'and' director splitting, and cache copies."""
     exact = structured_search(
         db_manager,
-        SQLQueryInput(director="Christopher Nolan", rating=8.1, limit=5),
+        SQLQueryInput(director="Christopher Nolan", min_rating=8.1, max_rating=8.1, limit=5),
     )
     assert {m["title"] for m in exact} == {"Inception", "Interstellar"}
+
+    # Mutating a returned row must not corrupt the cached value
+    exact[0]["title"] = "MUTATED"
+    exact_again = structured_search(
+        db_manager,
+        SQLQueryInput(director="Christopher Nolan", min_rating=8.1, max_rating=8.1, limit=5),
+    )
+    assert {m["title"] for m in exact_again} == {"Inception", "Interstellar"}
 
     bounded = structured_search(
         db_manager,
@@ -172,6 +180,9 @@ def test_exact_rating_max_rating_and_count_matches(db_manager) -> None:
 
 def test_inverted_year_and_rating_ranges_raise_validation_error() -> None:
     """Verify inverted min/max year or rating bounds fail validation cleanly."""
+    with pytest.raises(ValidationError):
+        SQLQueryInput(year=2000, year_min=1999)
+
     with pytest.raises(ValidationError):
         SQLQueryInput(year_min=2005, year_max=1999)
 
@@ -196,3 +207,77 @@ def test_box_office_stats_excludes_zeros_and_computes_median_mean(db_manager) ->
     assert nolan["film_count"] == 3
     assert nolan["median_roi"] == 5.16
     assert nolan["mean_roi"] == 4.89
+
+
+def test_zero_placeholders_coerce_to_none_across_tools() -> None:
+    """Verify '0' / 0 placeholders from small LLMs coerce cleanly to None/defaults."""
+    vec = VectorQueryInput(query_text="lonely robot", year_min="0", year_max=0, min_rating="0", limit="0")
+    assert vec.year_min is None
+    assert vec.year_max is None
+    assert vec.min_rating is None
+    assert vec.limit == 3
+
+    sql = SQLQueryInput(year="0", year_min=0, year_max="0.0", min_rating="0", limit="0")
+    assert sql.year is None
+    assert sql.year_min is None
+    assert sql.year_max is None
+    assert sql.min_rating is None
+    assert sql.limit == 3
+
+    roi = BoxOfficeStatsInput(year_from="0", year_to=0, min_films="0", limit="0")
+    assert roi.year_from is None
+    assert roi.year_to is None
+    assert roi.min_films == 3
+    assert roi.limit == 5
+
+
+def test_semantic_search_rejects_nullish_query_text() -> None:
+    """Verify None and nullish strings for query_text are rejected cleanly."""
+    for bad in (None, "", "   ", "null", "None"):
+        with pytest.raises(ValidationError):
+            VectorQueryInput(query_text=bad)
+
+
+def test_semantic_search_space_aware_similarity_and_include(db_manager, monkeypatch) -> None:
+    """Verify `include=['distances']` is passed and similarity matches l2 vs cosine space."""
+    seen_calls: list[dict] = []
+    collection = db_manager.get_chroma_collection()
+    original_query = collection.query
+
+    def spying_query(**kwargs):
+        seen_calls.append(kwargs)
+        return original_query(**kwargs)
+
+    monkeypatch.setattr(collection, "query", spying_query)
+
+    # Default (no metadata -> l2): distance d -> 1 / (1 + d)
+    db_manager.tool_cache.clear()
+    l2_rows = semantic_search(db_manager, VectorQueryInput(query_text="dream heist", limit=1))
+    assert seen_calls[-1]["include"] == ["distances"]
+    assert len(l2_rows) == 1
+    assert l2_rows[0]["similarity_score"] < 1.0
+
+    # Cosine space: distance 0.25 -> similarity 0.75
+    db_manager.tool_cache.clear()
+    monkeypatch.setattr(collection, "metadata", {"hnsw:space": "cosine"}, raising=False)
+    monkeypatch.setattr(
+        collection,
+        "query",
+        lambda **kwargs: {"ids": [[str(l2_rows[0]["movie_id"])]], "distances": [[0.25]]},
+    )
+    cos_rows = semantic_search(db_manager, VectorQueryInput(query_text="dream heist", limit=1))
+    assert cos_rows[0]["similarity_score"] == 0.75
+
+
+def test_semantic_search_handles_hnsw_runtime_error(db_manager, monkeypatch) -> None:
+    """Verify HNSW RuntimeError under tight metadata filters degrades to [] instead of crashing."""
+    db_manager.tool_cache.clear()
+    collection = db_manager.get_chroma_collection()
+
+    def failing_query(**_kwargs):
+        raise RuntimeError("Cannot return the results in a contiguous 2D array")
+
+    monkeypatch.setattr(collection, "query", failing_query)
+    rows = semantic_search(db_manager, VectorQueryInput(query_text="obscure dream", year_min=2016, limit=3))
+    assert rows == []
+

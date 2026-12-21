@@ -36,6 +36,7 @@ class MockChromaCollection:
         query_texts: list[str],
         n_results: int = 10,
         where: dict[str, Any] | None = None,
+        include: list[str] | None = None,
     ) -> dict[str, Any]:
         query_tokens = set(query_texts[0].lower().split())
         candidates: list[tuple[int, float, dict[str, Any]]] = []

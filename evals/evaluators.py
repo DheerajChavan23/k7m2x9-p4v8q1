@@ -113,16 +113,34 @@ def evaluate_answer_accuracy(
     reply: str,
     sources: list[dict[str, Any]],
     expected_titles: list[str] | None,
+    *,
+    expected_any_titles: list[str] | None = None,
+    grounding_ok: bool = True,
+    expected_tools: list[str] | None = None,
+    actual_tools: list[str] | None = None,
 ) -> bool:
-    """Check whether all expected canonical movie titles appear in both `sources` and `reply`."""
-    if not expected_titles:
-        return True
+    """Verify answer accuracy: grounded, respects empty-tool routing, and cites expected titles."""
+    if not grounding_ok:
+        return False
+    if expected_tools is not None and len(expected_tools) == 0 and actual_tools:
+        return False
+
     source_titles = {_normalize_title(str(src["title"])) for src in sources}
     reply_norm = _normalize_title(reply)
-    for expected in expected_titles:
-        norm = _normalize_title(expected)
-        if norm not in source_titles or norm not in reply_norm:
+
+    if expected_titles:
+        for expected in expected_titles:
+            norm = _normalize_title(expected)
+            if norm not in source_titles or norm not in reply_norm:
+                return False
+
+    if expected_any_titles:
+        if not any(
+            _normalize_title(title) in source_titles and _normalize_title(title) in reply_norm
+            for title in expected_any_titles
+        ):
             return False
+
     return True
 
 

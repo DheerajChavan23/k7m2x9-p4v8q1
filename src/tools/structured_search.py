@@ -3,36 +3,17 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from src.services.database import DatabaseManager
-
-TMDB_GENRES: tuple[str, ...] = (
-    "Action",
-    "Adventure",
-    "Animation",
-    "Comedy",
-    "Crime",
-    "Documentary",
-    "Drama",
-    "Family",
-    "Fantasy",
-    "Foreign",
-    "History",
-    "Horror",
-    "Music",
-    "Mystery",
-    "Romance",
-    "Science Fiction",
-    "TV Movie",
-    "Thriller",
-    "War",
-    "Western",
+from src.tools.base import (
+    TMDB_GENRES,
+    SanitizedToolInput,
+    build_genre_filter_sql,
+    normalize_genres,
 )
-
-_GENRE_CANONICAL_MAP: dict[str, str] = {g.lower(): g for g in TMDB_GENRES}
 
 _ORDER_COLUMN_MAP: dict[str, str] = {
     "rating": "r.vote_average",
@@ -42,45 +23,32 @@ _ORDER_COLUMN_MAP: dict[str, str] = {
 }
 
 
-def _strip_empty_to_none(value: str | None) -> str | None:
-    """Convert blank, whitespace-only, or stringified null strings to None."""
-    if value is None:
-        return None
-    cleaned = value.strip()
-    if not cleaned or cleaned.lower() in {"null", "none", "nil"}:
-        return None
-    return cleaned
+class SQLQueryInput(SanitizedToolInput):
+    """Validated input schema for `structured_search`."""
 
-
-def _coerce_nullish(value: Any) -> Any:
-    """Convert empty or stringified null placeholders from small LLMs into None."""
-    if isinstance(value, str) and value.strip().lower() in {"", "null", "none", "nil"}:
-        return None
-    return value
-
-
-class SQLQueryInput(BaseModel):
-    """Validated input schema for `structured_search`.
-
-    Responsibilities:
-        - Validate structured filter fields before building parameterized SQL.
-        - Normalize genres and prevent empty-string filter bugs.
-    """
+    _DEFAULT_FIELDS: ClassVar[dict[str, Any]] = {
+        "limit": 3,
+        "order_by": "rating",
+        "order_dir": "DESC",
+    }
 
     genre: str | None = Field(
         default=None,
         description=(
-            "Single TMDB genre or comma-separated genres (e.g., 'Action' or "
+            "Single TMDB genre or comma-separated genres (matched with AND, e.g., "
             "'Action, Thriller'). Must be from the 20 TMDB genres."
         ),
     )
     cast: str | None = Field(
         default=None,
-        description="Single actor name or comma-separated actor names to match.",
+        description="Single actor or comma-separated actors (matched with AND).",
     )
     director: str | None = Field(
         default=None,
-        description="Director name (case-insensitive partial match).",
+        description=(
+            "Director name or comma-separated directors (matched with OR, e.g., "
+            "'Christopher Nolan, Quentin Tarantino')."
+        ),
     )
     title: str | None = Field(
         default=None,
@@ -89,18 +57,17 @@ class SQLQueryInput(BaseModel):
     year: int | None = Field(default=None, ge=1900, le=2100, description="Exact release year.")
     year_min: int | None = Field(default=None, ge=1900, le=2100, description="Minimum release year.")
     year_max: int | None = Field(default=None, ge=1900, le=2100, description="Maximum release year.")
-    min_rating: float | None = Field(default=None, ge=0.0, le=10.0, description="Minimum TMDB vote_average.")
-    max_rating: float | None = Field(default=None, ge=0.0, le=10.0, description="Maximum TMDB vote_average.")
-    rating: float | None = Field(
+    min_rating: float | None = Field(
         default=None,
         ge=0.0,
         le=10.0,
-        description="Exact TMDB vote_average (matched to 1 decimal place, e.g., 7.5).",
+        description="Minimum TMDB vote_average (use for 'more than', 'above', 'at least').",
     )
-    min_vote_count: int | None = Field(
+    max_rating: float | None = Field(
         default=None,
-        ge=0,
-        description="Minimum vote count; defaults to 50 for top-ranked queries and 0 for exact lookups.",
+        ge=0.0,
+        le=10.0,
+        description="Maximum TMDB vote_average (use for 'below', 'at most'; set equal to min_rating for exact rating).",
     )
     order_by: Literal["rating", "popularity", "year", "title"] = Field(
         default="rating",
@@ -112,70 +79,17 @@ class SQLQueryInput(BaseModel):
     )
     limit: int = Field(default=3, ge=1, le=20, description="Maximum results (1-20; default 3).")
 
-    @field_validator(
-        "year",
-        "year_min",
-        "year_max",
-        "min_rating",
-        "max_rating",
-        "rating",
-        "min_vote_count",
-        mode="before",
-    )
-    @classmethod
-    def clean_optional_numbers(cls, value: Any) -> Any:
-        """Normalize stringified null/empty values to None."""
-        return _coerce_nullish(value)
-
-    @field_validator("limit", mode="before")
-    @classmethod
-    def clean_limit(cls, value: Any) -> Any:
-        """Default limit to 3 if null/empty placeholder is supplied."""
-        cleaned = _coerce_nullish(value)
-        return 3 if cleaned is None else cleaned
-
-    @field_validator("order_by", mode="before")
-    @classmethod
-    def clean_order_by(cls, value: Any) -> Any:
-        """Default order_by to 'rating' if null/empty placeholder is supplied."""
-        cleaned = _coerce_nullish(value)
-        return "rating" if cleaned is None else cleaned
-
-    @field_validator("order_dir", mode="before")
-    @classmethod
-    def clean_order_dir(cls, value: Any) -> Any:
-        """Default order_dir to 'DESC' if null/empty placeholder is supplied."""
-        cleaned = _coerce_nullish(value)
-        return "DESC" if cleaned is None else cleaned
-
-    @field_validator("genre", "cast", "director", "title", mode="before")
-    @classmethod
-    def clean_strings(cls, value: Any) -> str | None:
-        """Strip whitespace and normalize empty strings to None."""
-        if isinstance(value, str):
-            return _strip_empty_to_none(value)
-        return value
-
     @field_validator("genre")
     @classmethod
     def validate_genres(cls, value: str | None) -> str | None:
         """Validate comma-separated genres against the exact 20 TMDB genres."""
-        if value is None:
-            return None
-        parts = [p.strip() for p in value.split(",") if p.strip()]
-        normalized: list[str] = []
-        for part in parts:
-            canonical = _GENRE_CANONICAL_MAP.get(part.lower())
-            if not canonical:
-                raise ValueError(
-                    f"Unknown TMDB genre '{part}'. Valid genres: {', '.join(TMDB_GENRES)}"
-                )
-            normalized.append(canonical)
-        return ", ".join(normalized) if normalized else None
+        return normalize_genres(value)
 
     @model_validator(mode="after")
     def validate_ranges(self) -> "SQLQueryInput":
-        """Reject inverted year or rating bounds so the LLM can self-correct."""
+        """Reject conflicting or inverted year/rating bounds."""
+        if self.year is not None and (self.year_min is not None or self.year_max is not None):
+            raise ValueError("Specify either `year` or `year_min`/`year_max`, not both.")
         if (
             self.year_min is not None
             and self.year_max is not None
@@ -211,22 +125,9 @@ def _build_structured_where(params: SQLQueryInput) -> tuple[str, list[Any]]:
     sql_params: list[Any] = []
 
     if params.genre:
-        genre_list = [g.strip() for g in params.genre.split(",") if g.strip()]
-        placeholders = ", ".join("?" for _ in genre_list)
-        where_clauses.append(
-            f"""
-            m.id IN (
-                SELECT mg2.movie_id
-                FROM movie_genres mg2
-                JOIN genres g2 ON g2.id = mg2.genre_id
-                WHERE LOWER(g2.name) IN ({placeholders})
-                GROUP BY mg2.movie_id
-                HAVING COUNT(DISTINCT LOWER(g2.name)) = ?
-            )
-            """
-        )
-        sql_params.extend(g.lower() for g in genre_list)
-        sql_params.append(len(set(g.lower() for g in genre_list)))
+        clause, g_params = build_genre_filter_sql(params.genre)
+        where_clauses.append(clause)
+        sql_params.extend(g_params)
 
     if params.cast:
         actor_list = [a.strip() for a in params.cast.split(",") if a.strip()]
@@ -267,9 +168,14 @@ def _build_structured_where(params: SQLQueryInput) -> tuple[str, list[Any]]:
             where_clauses.append("m.release_year <= ?")
             sql_params.append(params.year_max)
 
-    if params.rating is not None:
+    is_exact_rating = (
+        params.min_rating is not None
+        and params.max_rating is not None
+        and params.min_rating == params.max_rating
+    )
+    if is_exact_rating:
         where_clauses.append("ROUND(r.vote_average, 1) = ROUND(?, 1)")
-        sql_params.append(params.rating)
+        sql_params.append(params.min_rating)
     else:
         if params.min_rating is not None:
             where_clauses.append("r.vote_average >= ?")
@@ -278,22 +184,18 @@ def _build_structured_where(params: SQLQueryInput) -> tuple[str, list[Any]]:
             where_clauses.append("r.vote_average <= ?")
             sql_params.append(params.max_rating)
 
+    # Keep vote_count >= 50 as an internal noise guard for top-ranked DESC discovery only
     is_exact_lookup = any(
         (
             params.title is not None,
-            params.rating is not None,
+            is_exact_rating,
             params.max_rating is not None,
             params.order_dir == "ASC",
         )
     )
-    effective_min_votes = (
-        params.min_vote_count
-        if params.min_vote_count is not None
-        else (0 if is_exact_lookup else 50)
-    )
-    if effective_min_votes > 0:
+    if not is_exact_lookup:
         where_clauses.append("r.vote_count >= ?")
-        sql_params.append(effective_min_votes)
+        sql_params.append(50)
 
     where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
     return where_sql, sql_params
@@ -319,24 +221,12 @@ def count_structured_matches(db: DatabaseManager, params: SQLQueryInput) -> int:
 
 
 def structured_search(db: DatabaseManager, params: SQLQueryInput) -> list[dict[str, Any]]:
-    """Execute a parameterized SQLite catalog search with TTL caching.
-
-    Args:
-        db: Shared `DatabaseManager` instance.
-        params: Validated `SQLQueryInput` filters.
-
-    Returns:
-        List of matching movie dictionaries ordered and capped by `params.limit`.
-    """
-    # Step 1: Check TTL cache using canonical serialized parameters
+    """Execute a parameterized SQLite catalog search with defensive TTL caching."""
     cache_key = f"sql:{params.model_dump_json()}"
     if cache_key in db.tool_cache:
-        return db.tool_cache[cache_key]
+        return [dict(row) for row in db.tool_cache[cache_key]]
 
-    # Step 2: Build parameterized WHERE clauses (strictly using `?` placeholders)
     where_sql, sql_params = _build_structured_where(params)
-
-    # Step 3: Map validated sort column and direction from fixed allowlists
     order_col = _ORDER_COLUMN_MAP[params.order_by]
     order_dir = "ASC" if params.order_dir == "ASC" else "DESC"
 
@@ -373,7 +263,6 @@ def structured_search(db: DatabaseManager, params: SQLQueryInput) -> list[dict[s
     """
     sql_params.append(params.limit)
 
-    # Step 4: Execute query and store in TTL cache
     results = db.execute_catalog_query(sql, tuple(sql_params))
-    db.tool_cache[cache_key] = results
-    return results
+    db.tool_cache[cache_key] = [dict(row) for row in results]
+    return [dict(row) for row in results]

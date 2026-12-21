@@ -6,7 +6,7 @@ A Proof of Concept (POC) REST API for a conversational movie assistant powered b
 
 ## 1. Project Overview
 
-The goal of this application is to answer both **structured metadata queries** (*"What is the name of the movie directed by Guy Ritchie with 7.5 rating?"*, *"Top rated sci-fi thrillers"*) and **abstract plot/theme queries** (*"Movies about a lonely robot left behind on a ruined Earth"*) in natural language—without letting the LLM write raw SQL or hallucinate facts outside the catalog.
+The goal of this application is to answer both **structured metadata queries** (*"What is the name of the movie directed by Guy Ritchie with 7.5 rating?"*, *"Top rated sci-fi thrillers"*) and **abstract plot/theme queries** (*"Movies about a lonely robot left behind on a ruined Earth"*) in natural language, without letting the LLM write raw SQL or hallucinate facts outside the catalog.
 
 Every conversational turn flows through a **LangGraph** ReAct agent backed by **Pydantic-validated tools** and deterministic guardrails, while direct REST endpoints expose structured catalog search, health checks, and telemetry.
 
@@ -16,7 +16,7 @@ Every conversational turn flows through a **LangGraph** ReAct agent backed by **
 
 - **Hybrid Retrieval (`SQLite` + `ChromaDB`):** Parameterized `?` SQL queries (`structured_search`) for exact metadata filtering paired with signal-only plot embeddings (`semantic_search`) hydrated from SQLite.
 - **Zero Raw Text-to-SQL:** The LLM never writes SQL; it invokes strictly typed Pydantic tool schemas with allowlisted sorting (`rating`, `popularity`, `year`, `title`) and range validation.
-- **Deterministic Box Office ROI Analytics (`box_office_stats`):** Excludes unknown (`0`/missing) budget or revenue films, computes median and mean ROI in Python (`SQLite` lacks `MEDIAN()`), enforces `min_films >= 3`, and reports exclusion counts.
+- **Deterministic Box Office ROI Analytics (`box_office_stats`):** Excludes unknown (`0`/missing) budget or revenue films, computes median and mean ROI multiples (`revenue / budget`, nominal USD) in Python (`SQLite` lacks `MEDIAN()`), enforces `min_films >= 3`, and reports exclusion counts.
 - **Progressive Skill Routing (`SkillLoader`):** Dynamically injects specialized Markdown playbooks (`skills/complex_recommendation.md`, `skills/box_office_roi.md`) only when comparative, hybrid, or ROI triggers appear.
 - **Multi-Turn Memory & Grounding Guardrail:** Persists thread checkpoints via LangGraph `SqliteSaver` (`data/chat/sessions.db`) and enforces a deterministic fallback when retrieval tools return zero matches.
 - **Observability & Evaluation Suite:** `X-Trace-ID` correlation, structured JSON logs, rolling `GET /metrics` telemetry, optional Langfuse callback tracing, and a 24-case Golden Dataset evaluation runner.
@@ -66,6 +66,28 @@ sequenceDiagram
     F-->>U: 200 OK + X-Trace-ID header
 ```
 
+### Project Structure
+
+```text
+k7m2x9-p4v8q1/
+├── data/raw/                 # Bundled TMDB 5000 CSVs (movies + credits)
+├── docs/images/              # README evaluation & Langfuse screenshots
+├── evals/                    # 24-case golden_dataset.json, evaluators.py, run_evals.py
+├── scripts/                  # ingest.py (ETL) and debug_trace.py (CLI trace inspector)
+├── skills/                   # Progressive Markdown skill playbooks (ROI & hybrid rec)
+├── src/
+│   ├── agent/                # LangGraph MovieAgent, system prompts, SkillLoader
+│   ├── api/                  # FastAPI routes and Pydantic request/response schemas
+│   ├── observability/        # Rolling HTTP/AI metrics & optional Langfuse handler
+│   ├── services/             # DatabaseManager (SQLite catalog, chat DB, ChromaDB, TTLCache)
+│   ├── tools/                # structured_search, semantic_search, box_office_stats
+│   ├── config.py             # Pydantic Settings & JSON log formatter
+│   └── main.py               # FastAPI app factory, lifespan & X-Trace-ID middleware
+├── tests/                    # Offline pytest suite (in-memory SQLite + mocks)
+├── .env.example              # Environment variable template
+└── requirements.txt          # Python dependencies
+```
+
 ---
 
 ## 4. Technology Stack
@@ -90,6 +112,11 @@ sequenceDiagram
 - **Ollama** installed locally ([ollama.com/download](https://ollama.com/download))
 
 ### Step 1: Clone & create a virtual environment
+```bash
+git clone <your-repo-url>
+cd k7m2x9-p4v8q1
+```
+
 **Windows (PowerShell):**
 ```powershell
 python -m venv .venv
@@ -107,20 +134,26 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Step 3: Pull the local Ollama model & configure `.env`
+### Step 3: Start Ollama, pull the local model & configure `.env`
+Start the Ollama daemon in a separate terminal if it is not already running as a background service:
+```bash
+ollama serve
+```
+Then pull the model and copy the environment template:
 ```bash
 ollama pull llama3.2
 cp .env.example .env
 ```
 *(Optional: Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` in `.env` to enable Langfuse tracing; leave blank for local JSON logs and `/metrics` only.)*
 
-### Step 4: Prepare dataset & run ETL ingestion
-Ensure `tmdb_5000_movies.csv` and `tmdb_5000_credits.csv` (from the Kaggle TMDB 5000 Movie Dataset) are in `data/raw/`, then run:
+### Step 4: Run ETL ingestion
+The raw TMDB 5000 CSVs (`data/raw/tmdb_5000_movies.csv` and `data/raw/tmdb_5000_credits.csv`) are included in this repository. Build the local SQLite catalog and ChromaDB vector store by running:
 ```bash
 python scripts/ingest.py
 ```
 
 ### Step 5: Start the FastAPI server
+Ensure Ollama (`ollama serve`) is running, then launch the API:
 ```bash
 uvicorn src.main:app --reload
 ```
@@ -181,20 +214,24 @@ curl -X POST http://127.0.0.1:8000/api/v1/chat \
 
 **3. Direct Structured Filter (`GET /api/v1/movies`):**
 ```bash
-curl "http://127.0.0.1:8000/api/v1/movies?director=Guy%20Ritchie&rating=7.5"
+curl "http://127.0.0.1:8000/api/v1/movies?director=Christopher%20Nolan&rating=8.1&limit=1"
 ```
 ```json
 {
   "count": 1,
   "movies": [
     {
-      "movie_id": 107,
-      "title": "Lock, Stock and Two Smoking Barrels",
-      "release_year": 1998,
-      "director": "Guy Ritchie",
-      "vote_average": 7.5,
-      "vote_count": 1648,
-      "genres": "Comedy, Crime"
+      "movie_id": 27205,
+      "title": "Inception",
+      "release_year": 2010,
+      "overview": "Cobb, a skilled thief who commits corporate espionage by infiltrating the subconscious of his targets is offered a chance to regain his old life as payment for a task considered to be impossible: \"inception\", the implantation of another person's idea into a target's subconscious.",
+      "director": "Christopher Nolan",
+      "cast_members": "Leonardo DiCaprio, Joseph Gordon-Levitt, Ellen Page, Tom Hardy, Ken Watanabe",
+      "popularity": 167.58371,
+      "vote_average": 8.1,
+      "vote_count": 13752,
+      "genres": "Action, Adventure, Mystery, Science Fiction, Thriller",
+      "similarity_score": null
     }
   ]
 }
@@ -214,9 +251,9 @@ curl -X POST http://127.0.0.1:8000/api/v1/chat \
 Instead of brittle text-to-SQL generation, responsibilities are cleanly split between **deterministic Python/SQL tools** and **LLM synthesis**:
 
 1. **Tool Selection (`structured_search` vs. `semantic_search` vs. `box_office_stats`):**
-   - Exact metadata lookups (`genre`, `director`, `cast`, `year`, `rating`/`min_rating`/`max_rating`, normalized `title`) route to `structured_search`, preventing SQL injection and enforcing `year_min <= year_max` / `min_rating <= max_rating` via Pydantic.
-   - Abstract plot/vibe queries route to `semantic_search`, which queries ChromaDB and hydrates authoritative rows from SQLite in semantic rank order (`similarity = 1 / (1 + distance)`).
-   - Financial/profitability queries route to `box_office_stats`, computing ROI ratios, medians, means, and zero-exclusion counts in Python so the LLM never invents math.
+   - Exact metadata lookups (`genre`, `director`, `cast`, `year`, `min_rating`/`max_rating`, normalized `title`) route to `structured_search`, preventing SQL injection and enforcing `year` vs. `year_min <= year_max` and `min_rating <= max_rating` via Pydantic.
+   - Abstract plot/vibe queries route to `semantic_search`, which queries ChromaDB (`include=["distances"]`, with graceful fallback on tight HNSW filters) and hydrates authoritative rows from SQLite in semantic rank order (space-aware similarity: `1 / (1 + d)` for L2 or `1 - d` for cosine).
+   - Financial/profitability queries route to `box_office_stats`, computing revenue-to-budget ROI multiples (`revenue / budget`, nominal USD), medians, means, and zero-exclusion counts in Python so the LLM never invents math.
 2. **Progressive Skill Injection:** `SkillLoader` inspects triggers in `skills/*.md` (`complex_recommendation.md`, `box_office_roi.md`) and injects domain-specific workflows only when relevant.
 3. **Deterministic Grounding Guardrail:** `MovieAgent` inspects tool outputs after `graph.invoke()`; if tools were called and returned zero records, it returns a safe out-of-catalog response (`1916–2017`) instead of letting a small local LLM hallucinate.
 
@@ -228,15 +265,15 @@ Instead of brittle text-to-SQL generation, responsibilities are cleanly split be
 ```bash
 pytest -v
 ```
-Tests run against in-memory SQLite, `MockChromaCollection`, and `ScriptedChatModel` (`tests/conftest.py`), covering ETL parsing, Pydantic validation, SQL/vector tools, ROI math, skill routing, FastAPI routes, and evaluator checks (**23 passing tests**).
+Tests run against in-memory SQLite, `MockChromaCollection`, and `ScriptedChatModel` (`tests/conftest.py`), covering ETL parsing, Pydantic validation, SQL/vector tools, ROI math, skill routing, FastAPI routes, and evaluator checks.
 
 ### Golden Dataset Evaluation (`24 cases`)
 ```bash
 python evals/run_evals.py --verbose
 ```
-Evaluates live `ChatOllama` performance across simple, medium, and hard cases (`structured_sql`, `semantic_search`, `complex_skill`, `multi_turn`, `negative`, `edge`, `box_office_roi`) measuring **Tool Selection**, **Skill Invocation**, **Citation Grounding** (titles, years, ratings, JSON-leak checks), **Answer Accuracy**, **Tool Efficiency**, and **Per-Turn Latency (`p50`/`p95` + LLM/Tool split)**.
+Evaluates live `ChatOllama` performance across simple, medium, and hard cases (`structured_sql`, `semantic_search`, `complex_skill`, `multi_turn`, `negative`, `edge`, `box_office_roi`) measuring **Tool Selection**, **Skill Invocation**, **Citation Grounding** (titles, years, ratings, JSON-leak checks), **Answer Accuracy** (expected titles/OR-matches + grounding + no-tool routing), **Tool Efficiency**, and **Per-Turn Latency (`p50`/`p95` + LLM/Tool split)**.
 
-![Golden Dataset Evaluation Summary](docs/images/eval_summary.jpg)
+![Golden Dataset Evaluation Summary](docs/images/eval_summary.png)
 
 ### Single-Turn Trace Debugging & Langfuse Observability
 ```bash
@@ -250,7 +287,16 @@ When `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are configured in `.env`, e
 
 ## 10. Design Decisions, Limitations, and Future Improvements
 
-- **Local 3B Model (`llama3.2`) vs. Latency & Tool Accuracy:** Running `llama3.2` locally keeps the POC 100% free and private, with `temperature=0.0` reducing variance. However, evaluation showed `99%+` of turn latency (`~50–60s`) comes from local CPU/VRAM token generation (vs. `<0.25s` for SQLite/Chroma), and 3B models occasionally struggle with multi-constraint tool arguments (`year_min` vs. `year_max`) or skipping tools on small talk. Switching `OLLAMA_MODEL` in `.env` to a 7B/8B model (`qwen2.5:7b` or `llama3.1:8b`) or a hosted API substantially improves accuracy and speed.
-- **Static Catalog Cutoff (`1916–2017`):** TMDB 5000 does not include post-2017 releases; out-of-catalog queries are handled explicitly via prompt rules and the empty-results guardrail.
-- **Non-Streaming REST Endpoint:** `POST /api/v1/chat` returns a complete JSON response. Adding Server-Sent Events (SSE) streaming would improve perceived latency and enable Time-To-First-Token (TTFT) tracking.
-- **Single-Process In-Memory State:** `TTLCache` and `MetricsRegistry` are process-local (`threading.Lock`). Scaling horizontally across multiple workers would require Redis for caching and Prometheus/OpenTelemetry collectors for metrics.
+### Key Architectural Decisions & Small-Model Strategy (`llama3.2` 3B)
+- **Constrained Pydantic Tools over Text-to-SQL:** Replaced raw SQL generation with strictly typed tool schemas (`structured_search`, `semantic_search`, `box_office_stats`) to eliminate SQL injection, schema drift, and LLM arithmetic errors.
+- **Compensating for a 3B Model (`llama3.2`):** Kept tool schemas lean (removing redundant `rating` in favor of `min_rating == max_rating`), normalized `"null"`/`"0"` placeholders via `SanitizedToolInput`, capped default results at `limit=3` to cut output latency (`40.2s` p50 vs. `122.5 ms` tool execution), and enforced a zero-result guardrail to stop out-of-catalog (`>2017`) hallucinations.
+- **LangGraph + Progressive Skills + Signal-Only RAG:** Used LangGraph + isolated `sessions.db` for parallel/multi-step turns, loaded `skills/*.md` only on intent triggers to keep prompts small, and embedded only plot+keywords in ChromaDB (`movies.db` stays the single source of truth).
+
+### POC Limitations
+- **Local 3B Ceiling & Non-Streaming API:** `99%+` of latency is local CPU/VRAM token generation, 3B models occasionally misroute small talk (`87.5%` tool accuracy), and `POST /api/v1/chat` returns a single buffered JSON payload without streaming.
+- **Single-Node Scope:** Static TMDB snapshot (`1916–2017`), process-local `TTLCache`/metrics, and direct in-process `ChatOllama` + tools rather than distributed infrastructure.
+
+### Production Scaling Roadmap
+- **LLM Gateway & Tiered Model Routing:** Place an **LLM Gateway** (unified proxy with failover, rate limiting, token budgets, and SSE streaming for `TTFT`) in front of `BaseChatModel`, pairing a fast intent router for small talk/simple lookups with stronger models for multi-step synthesis.
+- **Multi-Layer & Semantic Caching:** Extend the current tool-level `TTLCache` to **Redis** for shared catalog caching and add a **Semantic Response Cache** (embedding similarity lookup) to serve recurring questions with zero LLM cost.
+- **Decoupled Tooling via MCP:** Extract `structured_search`, `semantic_search`, and `box_office_stats` into an **MCP (Model Context Protocol) server** so multiple agents or clients can share independently versioned, sandboxed retrieval tools..

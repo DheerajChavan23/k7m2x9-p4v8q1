@@ -234,14 +234,15 @@ def search_movies(
 ) -> MovieSearchResponse:
     """Direct structured movie catalog search backed by parameterized SQLite."""
     try:
+        effective_min_rating = rating if rating is not None else min_rating
+        effective_max_rating = rating if rating is not None else max_rating
         params = SQLQueryInput(
             genre=genre,
             year=year,
             director=director,
             cast=actor,
-            rating=rating,
-            min_rating=min_rating,
-            max_rating=max_rating,
+            min_rating=effective_min_rating,
+            max_rating=effective_max_rating,
             order_by=order_by,
             order_dir=order_dir,
             limit=limit,

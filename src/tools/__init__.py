@@ -8,11 +8,11 @@ from typing import Any
 from langchain_core.tools import StructuredTool
 
 from src.services.database import DatabaseManager
+from src.tools.base import SanitizedToolInput, TMDB_GENRES
 from src.tools.box_office_stats import BoxOfficeStatsInput, box_office_stats
 from src.tools.semantic_search import VectorQueryInput, _build_chroma_where, semantic_search
 from src.tools.structured_search import (
     SQLQueryInput,
-    TMDB_GENRES,
     count_structured_matches,
     structured_search,
 )
@@ -20,6 +20,7 @@ from src.tools.structured_search import (
 __all__ = [
     "BoxOfficeStatsInput",
     "SQLQueryInput",
+    "SanitizedToolInput",
     "TMDB_GENRES",
     "VectorQueryInput",
     "_build_chroma_where",
@@ -102,8 +103,7 @@ def build_langchain_tools(db: DatabaseManager) -> list[StructuredTool]:
             description=(
                 "Search the normalized TMDB 5000 SQLite catalog using structured "
                 "filters (genre, cast, director, title, year/year_min/year_max, "
-                "rating/min_rating/max_rating, sorting). Never pass empty strings; "
-                "omit unused parameters."
+                "min_rating/max_rating, sorting). Omit unused parameters."
             ),
             args_schema=SQLQueryInput,
         ),
