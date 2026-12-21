@@ -86,7 +86,7 @@ sequenceDiagram
 ## 5. Installation and Setup
 
 ### Prerequisites
-- **Python 3.11+**
+- **Python 3.11–3.13** (3.14 works with `tokenizers<1.0.0`, pinned in `requirements.txt`)
 - **Ollama** installed locally ([ollama.com/download](https://ollama.com/download))
 
 ### Step 1: Clone & create a virtual environment
@@ -235,6 +235,8 @@ Tests run against in-memory SQLite, `MockChromaCollection`, and `ScriptedChatMod
 python evals/run_evals.py --verbose
 ```
 Evaluates live `ChatOllama` performance across simple, medium, and hard cases (`structured_sql`, `semantic_search`, `complex_skill`, `multi_turn`, `negative`, `edge`, `box_office_roi`) measuring **Tool Selection**, **Skill Invocation**, **Citation Grounding** (titles, years, ratings, JSON-leak checks), **Answer Accuracy**, **Tool Efficiency**, and **Per-Turn Latency (`p50`/`p95` + LLM/Tool split)**.
+
+![Golden Dataset Evaluation Summary](docs/images/eval_summary.jpg)
 
 ### Single-Turn Trace Debugging & Langfuse Observability
 ```bash
